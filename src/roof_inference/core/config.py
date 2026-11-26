@@ -1,28 +1,46 @@
-#Ini kayaknya yang related sama configuration. Dibikin jadi 1 biar ga repeatable
+# Configuration layanan ML SunSight.
+# Seluruh nilai punya default di sini; env var menimpa tanpa perlu mengubah kode.
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pathlib import Path
 
-# config.py -> core -> roof_inference (package root that holds weights/)
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# config.py -> core -> roof_inference (paket yang menyimpan weights/)
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
+
 class Settings(BaseSettings):
-    APP_NAME:str =  "Sunsight"
-    APP_VERSION:str = "1.0.0"
-    API_V1_PREFIX:str = "/api/v1"
-    # Bisa di-override lewat env MODEL_PATH
-    MODEL_PATH: Path = PACKAGE_ROOT / "weights" / "best.pt"
-    MODEL_DEVICE: str = "cpu"
-    MODEL_CONFIDENCE: float = 0.25
-    # Model dilatih pada imgsz=1024. Pengukuran pada citra satelit ubin zoom 19
-    # di Bogor: 640 tidak menemukan satu bidang atap pun, 1024 menemukan 2-21
-    # bidang, dan 1280 menemukan 8-13 bidang dengan confidence 0,66-0,79.
+    APP_NAME: str = "Sunsight"
+    APP_VERSION: str = "1.0.0"
+    API_V1_PREFIX: str = "/api/v1"
+
+    # --- Bobot & inferensi ---
+    # Bisa di-override lewat env MODEL_PATH. Path relatif dicari dari root paket.
+    MODEL_PATH: Path = PACKAGE_ROOT / "weights" / "best_v3.onnx"
+    # Imgsz mengikuti bentuk input ONNX saat runtime; nilai ini hanya cadangan.
     MODEL_IMAGE_SIZE: int = 1280
+    # Angka dipertahankan sama dengan layanan sebelumnya (kontrak perilaku tidak
+    # berubah saat hanya bobot yang diganti). Rekomendasi v3 Pro — 0.18 untuk
+    # keyakinan dan 0.40 untuk NMS — tersedia sebagai override env di .env.example.
+    MODEL_CONFIDENCE: float = 0.25
+    MODEL_IOU_THRESHOLD: float = 0.70
+    # Bobot v3 dilatih dengan CLAHE LAB pada kanal L. Ini bukan penyetelan angka
+    # melainkan bagian dari cara bobot baru harus dipakai: mematikannya membuat
+    # model menerima distribusi kontras yang berbeda dari saat training.
+    USE_CLAHE_LAB: bool = True
+
+    # Nama kelas model. Bobot v3 hanya punya satu kelas.
+    CLASS_NAMES: dict[int, str] = {0: "roof"}
 
     # Versi bobot yang benar-benar dimuat. Diisi dari env saat deploy supaya
     # setiap hasil deteksi dapat ditelusuri ke satu rilis bobot tertentu.
     MODEL_VERSION: str = "latest"
 
+    # Filter noise kontur. 0 berarti tidak ada kontur yang dibuang, sama seperti
+    # perilaku layanan lama; naikkan lewat env bila noise muncul.
+    MIN_CONTOUR_AREA_PX: float = 0.0
+
+    # --- Keamanan & batas permintaan ---
     # Rahasia bersama yang wajib dikirim pemanggil pada header X-Api-Key. Kosong
     # berarti pemeriksaan dimatikan, sehingga layanan hanya boleh dibuka tanpa
     # kunci ketika berjalan di mesin yang sama dengan backend.
@@ -41,5 +59,6 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore"
     )
+
 
 settings = Settings()

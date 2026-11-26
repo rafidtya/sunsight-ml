@@ -7,7 +7,6 @@ from starlette.concurrency import run_in_threadpool
 from roof_inference.core.config import settings
 from roof_inference.services.image_processor import process_image
 from roof_inference.services.predictor import run_prediction
-from roof_inference.services.postprocessor import process_results
 
 from roof_inference.schemas.prediction import (
     PredictionResponse,
@@ -34,7 +33,7 @@ async def predict(
     roi_x2: Optional[int] = None,
     roi_y2: Optional[int] = None,
     model_version: Optional[str] = Query("latest"),
-    min_confidence: Optional[float] = Query(0.25, ge=0.0, le=1.0),
+    min_confidence: Optional[float] = Query(None, ge=0.0, le=1.0),
 ):
     request_id = f"req_{uuid.uuid4().hex[:12]}"
     content = await file.read(settings.MAX_IMAGE_SIZE + 1)
@@ -59,13 +58,14 @@ async def predict(
             )
 
         async with inference_semaphore:
-            result, inference_time = await run_in_threadpool(
+            detections, inference_time = await run_in_threadpool(
                 run_prediction,
-                image
+                image,
+                min_confidence,
             )
 
-        detections = process_results(result, min_confidence=min_confidence)
-
+        # Ambang keyakinan sudah diterapkan di engine; penyaringan ROI tetap di sini
+        # karena bergantung pada batas citra yang diketahui endpoint.
         if roi_x1 > 0 or roi_y1 > 0 or roi_x2 < orig_width or roi_y2 < orig_height:
             detections = [
                 d for d in detections
@@ -84,7 +84,7 @@ async def predict(
                 detections=detections,
             ),
             meta=PredictionMeta(
-                model="yolov8-seg",
+                model="yolo11m-seg",
                 # Versi yang dilaporkan adalah bobot yang benar-benar dimuat, bukan
                 # yang diminta klien: layanan ini memuat satu berkas bobot, sehingga
                 # `model_version` pada permintaan belum dipakai untuk memilih apa pun.
@@ -102,7 +102,7 @@ async def predict(
             detail=str(exc),
         ) from exc
 
-    except Exception as exc:
+    except Exception:
         return PredictionResponse(
             success=False,
             request_id=request_id,

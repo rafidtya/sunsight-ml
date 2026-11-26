@@ -1,36 +1,26 @@
-from ultralytics import YOLO
+"""Pemuatan model segmentasi atap.
 
-from roof_inference.core.config import settings
+Loader kini hanya menjembatani singleton `segmenter` dari `services.onnx_engine`.
+Ultralytics tidak lagi dipakai saat serving: model dimuat langsung oleh ONNX
+Runtime supaya waktu inferensi tetap 6-8 detik per gambar 1280 px di CPU, bukan
+30-40 detik seperti pembungkusan `YOLO.predict()`.
+"""
+
+from roof_inference.services.onnx_engine import segmenter
+
 
 class ModelLoader:
-    def __init__(self):
-        self._model: YOLO | None = None
-    
     def load(self):
-        # Ini kalo modelnya belum ke load
-        if self._model is None:
-            # Kalo weightsnya ga nemu
-            if not settings.MODEL_PATH.exists():
-                raise FileNotFoundError(
-                    f"Model Not Found: {settings.MODEL_PATH}"
-                )
-            # Load ke YOLO
-            self._model = YOLO(str(settings.MODEL_PATH))
-            # cek model segment apa bukan
-            if self._model.task != "segment":
-                raise ValueError(
-                    f"Model is not segmented: {self._model.task}"
-                )        
-        return self._model
+        segmenter.load()
+        return segmenter
 
     def get_model(self):
-        if self._model is None:
+        if not segmenter.is_loaded:
             raise RuntimeError("Model has not been loaded")
-        return self._model
-    
+        return segmenter
+
     def is_loaded(self) -> bool:
-        if self._model is None:
-            return False
-        return True
-    
+        return segmenter.is_loaded
+
+
 model_loader = ModelLoader()

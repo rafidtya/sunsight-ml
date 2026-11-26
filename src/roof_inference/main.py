@@ -17,11 +17,9 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logging.info("Loading... Yolo")
-    
+    logging.info("Memuat bobot ONNX: %s", settings.MODEL_PATH)
     model_loader.load()
-    
-    logging.info("Yolo loaded")
+    logging.info("Bobot termuat, layanan siap menerima permintaan")
 
     yield
 
