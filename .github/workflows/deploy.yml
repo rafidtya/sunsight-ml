@@ -1,10 +1,14 @@
-name: Build & Deploy ML
+# ARSIP — Alur CI/CD AWS di bawah tidak lagi dipakai. Layanan ini sekarang
+# di-deploy ke Railway dari repo yang sama, memakai `dockerfile` di root.
+# Berkas ini disimpan apa adanya sebagai bukti riwayat: build image, push ke ECR,
+# lalu `docker compose up` di EC2 lewat SSM Run Command tanpa SSH.
+#
+# Pemicu otomatis (push ke main & release) sengaja dihapus supaya tidak ada deploy
+# ke AWS yang tidak diinginkan. Seluruh langkah di bawah tetap utuh dan hanya bisa
+# dijalankan manual dari tab Actions bila suatu saat perlu diaudit.
+name: Build & Deploy ML (AWS — arsip, manual saja)
 
 on:
-  push:
-    branches: [main]
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       weights_url:
