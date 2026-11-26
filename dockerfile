@@ -1,50 +1,58 @@
-# 1. Base image (pyproject requires >=3.12)
+# Image produksi layanan segmentasi atap SunSight (ONNX Runtime CPU-only).
+# Target deploy: Railway. Port diambil dari `$PORT` yang disuntikkan platform;
+# 8000 hanya nilai cadangan untuk menjalankan container secara lokal.
 FROM python:3.12-slim
 
-# 2. Environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UV_LINK_MODE=copy
+    PORT=8000 \
+    MODEL_PATH=/app/src/roof_inference/weights/best_v3.onnx \
+    MODEL_IMAGE_SIZE=1280 \
+    MODEL_CONFIDENCE=0.18 \
+    MODEL_IOU_THRESHOLD=0.40 \
+    USE_CLAHE_LAB=true \
+    MIN_CONTOUR_AREA_PX=140 \
+    MODEL_VERSION=roof-v3.0.0 \
+    PYTHONPATH=/app/src
 
-# 3. Working directory
 WORKDIR /app
 
-# 4. System dependencies (OpenCV runtime + curl for weights/healthcheck)
+# libglib2.0-0 + libgl1 untuk cv2, curl untuk unduh bobot dan healthcheck.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
-    libgomp1 \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# 5. Install uv
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# 6. Copy dependency definitions + app source
 COPY pyproject.toml uv.lock ./
 COPY src/ ./src/
 
-# 7. Install Python dependencies
 RUN uv sync --frozen --no-dev
 
-# 8. Download model weights from a GitHub Release.
-#    Override on model releases: --build-arg WEIGHTS_URL=.../roof-vX.Y.Z/best.pt
-ARG WEIGHTS_URL="https://github.com/rafidtya/sunsight-ml/releases/latest/download/best.pt"
-RUN mkdir -p src/roof_inference/weights \
-    && curl -fsSL "$WEIGHTS_URL" -o src/roof_inference/weights/best.pt \
-    && test -s src/roof_inference/weights/best.pt
+# Bobot tidak masuk Git (86 MB). Railway membangun dari repo, jadi berkas diunduh
+# saat build dari asset release lalu diverifikasi sha256-nya: image harus gagal
+# dibangun alih-alih menyala dengan bobot korup atau terpotong.
+ARG WEIGHTS_URL="https://github.com/rafidtya/sunsight-ml/releases/download/roof-v3.0.0/best_v3.onnx"
+ARG WEIGHTS_SHA256="c5fbc249ebabab1291104c35e7c00a4cabb12590f519f9c55ae5f1c1bed09b3b"
+RUN set -eu; \
+    mkdir -p /app/src/roof_inference/weights; \
+    if [ -n "$WEIGHTS_URL" ]; then \
+      curl -fL --retry 3 --retry-delay 5 "$WEIGHTS_URL" \
+        -o /app/src/roof_inference/weights/best_v3.onnx; \
+      test -s /app/src/roof_inference/weights/best_v3.onnx; \
+      if [ -n "$WEIGHTS_SHA256" ]; then \
+        echo "$WEIGHTS_SHA256  /app/src/roof_inference/weights/best_v3.onnx" | sha256sum -c -; \
+      fi; \
+    fi
 
-# 9. Configure Python path
-ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONPATH="/app/src"
+ENV PATH="/app/.venv/bin:$PATH"
 
-# 10. Document application port
 EXPOSE 8000
 
-# 11. Container healthcheck
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
-    CMD curl -fsS http://localhost:8000/ready || exit 1
+    CMD curl -fsS "http://localhost:${PORT}/ready" || exit 1
 
-# 12. Start application
-CMD ["uvicorn", "roof_inference.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["sh", "-c", "exec uvicorn roof_inference.main:app --host 0.0.0.0 --port ${PORT} --workers 1"]

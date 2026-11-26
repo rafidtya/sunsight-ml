@@ -6,8 +6,14 @@ services:
     ports:
       - "8000:8000"
     environment:
-      MODEL_DEVICE: ${MODEL_DEVICE:-cpu}
-      MODEL_VERSION: ${MODEL_VERSION:-latest}
+      # Bobot sudah tertanam di image hasil build `dockerfile`; path ini hanya
+      # dipakai bila image dijalankan dengan volume berisi bobot lain.
+      MODEL_PATH: ${MODEL_PATH:-/app/src/roof_inference/weights/best_v3.onnx}
+      MODEL_VERSION: ${MODEL_VERSION:-roof-v3.0.0}
+      MODEL_CONFIDENCE: ${MODEL_CONFIDENCE:-0.18}
+      MODEL_IOU_THRESHOLD: ${MODEL_IOU_THRESHOLD:-0.40}
+      USE_CLAHE_LAB: ${USE_CLAHE_LAB:-true}
+      MIN_CONTOUR_AREA_PX: ${MIN_CONTOUR_AREA_PX:-140}
       # Kosong berarti pemeriksaan kunci dimatikan. Nilai sebenarnya hidup di
       # .env sebelah berkas ini, sehingga CI tidak perlu memegang rahasianya.
       ML_API_KEY: ${ML_API_KEY:-}

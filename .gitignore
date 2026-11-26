@@ -21,9 +21,10 @@ env/
 *.swp
 *.swo
 
-# Weights (large binary)
+# Weights (large binary) — diunduh saat build dari GitHub Releases
 *.pt
 *.pth
+*.onnx
 
 # Environment
 .env
